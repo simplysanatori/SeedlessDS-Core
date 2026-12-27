@@ -22,16 +22,19 @@ static uint64_t asr64_2(uint64_t v)
 }
 typedef uint64_t (*fn_translate)(unsigned char *, uint32_t);
 
+uint32_t bus_main_ram_page_bits[BUS_REGION_PAGE_BITS / sizeof(uint32_t)];
+uint8_t bus_main_ram_code_bits[BUS_REGION_CODE_BITS];
+
 uint64_t bus_main_ram_page_watch(unsigned char *table, uint32_t address, uint64_t entry)
 {
     if ((address >> 24) != 2)
         return entry;
     bus_t *bus = PT(table)->bus;
     uint32_t page = address & ~0x7ffu;
-    uint32_t offset = page & (NDS_MAIN_RAM_SIZE - 1);
+    uint32_t offset = page & bus_main_ram_mask(bus);
     if ((entry << 2) + page != (uintptr_t)(bus->main_ram + offset))
         return entry;
-    if ((bus->main_ram_page_bits[offset >> 16] & (1u << ((offset >> 11) & 31))) != 0)
+    if ((bus_main_ram_page_bits[offset >> 16] & (1u << ((offset >> 11) & 31))) != 0)
         entry |= UINT64_C(0xc000000000000000);
     return entry;
 }
@@ -1095,21 +1098,21 @@ void bus_region_init_queue_descriptors(void *param_1) {
     bus->region[3].read_kind = 3;
     bus->region[3].write_kind = 3;
 
-    bus->region[4].mask = 0x3fffffu;
+    bus->region[4].mask = NDS_MAIN_RAM_SIZE - 1;
 
     bus->region[4].read_memory = main_ram;
     bus->region[4].write_memory = main_ram;
-    bus->region[4].page_bits = bus->main_ram_page_bits;
-    bus->region[4].code_bits = bus->main_ram_code_bits;
+    bus->region[4].page_bits = bus_main_ram_page_bits;
+    bus->region[4].code_bits = bus_main_ram_code_bits;
     bus->region[4].bitmap_lookup[0] = (void *)vram_resolve_cell_ptr_coarse;
     bus->region[4].bitmap_lookup[1] = (void *)vram_resolve_cell_ptr_fine;
     bus->region[4].read_kind = 0;
     bus->region[4].write_kind = 0;
-    bus->region[5].mask = 0x3fffffu;
+    bus->region[5].mask = NDS_MAIN_RAM_SIZE - 1;
     bus->region[5].read_memory = main_ram;
     bus->region[5].write_memory = main_ram;
-    bus->region[5].page_bits = bus->main_ram_page_bits;
-    bus->region[5].code_bits = bus->main_ram_code_bits;
+    bus->region[5].page_bits = bus_main_ram_page_bits;
+    bus->region[5].code_bits = bus_main_ram_code_bits;
     bus->region[5].bitmap_lookup[0] = (void *)vram_resolve_cell_ptr_coarse;
     bus->region[5].bitmap_lookup[1] = (void *)vram_resolve_cell_ptr_fine;
     bus->region[5].read_kind = 0;
@@ -1311,7 +1314,7 @@ void *bus_region_init_channel_descriptors(bus_t *bus)
     bus->region[35].code_bits = 0;
     bus->region[35].bitmap_lookup[0] = fp_d;
     bus->region[35].bitmap_lookup[1] = fp_d;
-    bus->region[36].mask = 0x3fffffu;
+    bus->region[36].mask = NDS_MAIN_RAM_SIZE - 1;
 
     bus->region[40].read8 = (void *)io7_read8;
     bus->region[40].read16 = (void *)io7_read16;
@@ -1361,11 +1364,11 @@ void *bus_region_init_channel_descriptors(bus_t *bus)
 
     bus->region[36].read_kind = 0;
     bus->region[36].write_kind = 0;
-    bus->region[37].mask = 0x3fffffu;
-    bus->region[36].page_bits = bus->main_ram_page_bits;
-    bus->region[36].code_bits = bus->main_ram_code_bits;
-    bus->region[37].page_bits = bus->main_ram_page_bits;
-    bus->region[37].code_bits = bus->main_ram_code_bits;
+    bus->region[37].mask = NDS_MAIN_RAM_SIZE - 1;
+    bus->region[36].page_bits = bus_main_ram_page_bits;
+    bus->region[36].code_bits = bus_main_ram_code_bits;
+    bus->region[37].page_bits = bus_main_ram_page_bits;
+    bus->region[37].code_bits = bus_main_ram_code_bits;
     bus->region[36].read8 = hdr;
     bus->region[36].write8 = hdr;
     bus->region[37].read8 = hdr;
@@ -1673,7 +1676,7 @@ static void watch_main_ram_aliases(bus_t *bus, uint32_t offset, uint32_t size)
     uint32_t last = (offset + size - 1) & ~0x7ffu;
     for (uint32_t page = offset & ~0x7ffu; page <= last; page += 0x800) {
         for (uint32_t alias = NDS_MAIN_RAM_BASE + page;
-             alias < NDS_SHARED_WRAM_BASE; alias += NDS_MAIN_RAM_SIZE) {
+             alias < NDS_SHARED_WRAM_BASE; alias += bus_main_ram_mask(bus) + 1) {
             for (unsigned c = 0; c < 2; ++c) {
                 pagetable_t *table = c ? bus->arm7_pagetable : bus->arm9_pagetable;
                 if (!c && (alias < bus->itcm_size ||

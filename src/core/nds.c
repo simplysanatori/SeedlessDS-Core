@@ -452,13 +452,13 @@ void *nds_clear_state_blocks(unsigned char *obj) {
     core_memset(obj + 0x80, 0, 0x2000);
     core_memset(C   + 0x80, 0, 0x2000);
 
-    core_memset(B + 0xAF070, 0, 256);
+    core_memset(bus_main_ram_page_bits, 0, sizeof bus_main_ram_page_bits);
 
     *(uint64_t *)(b23 + 8)  = 0;
     *(uint32_t *)(b23 + 16) = 0;
     core_memset(B + 0xAF184, 0, 44);
 
-    core_memset(B + 0xAF1B0, 0, 0x40000);
+    core_memset(bus_main_ram_code_bits, 0, sizeof bus_main_ram_code_bits);
 
     if (*(void **)b22 != 0) {
         core_memset(*(void **)b23, 0, 0x800);

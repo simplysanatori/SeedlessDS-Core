@@ -375,7 +375,7 @@ static const uint64_t OFFSETS_PTAB[10] = {
     0x90000UL, 0x94000UL, 0x98000UL, 0xa0000UL, 0xa4000UL
 };
 
-static void mirror_window_4mb(uint8_t *ctx, uint8_t *base_window) {
+static void mirror_window_main_ram(uint8_t *ctx, uint8_t *base_window, uint32_t size) {
     uint64_t counter = 0;
     do {
         uint64_t off = counter & 0xffffc000ULL;
@@ -390,7 +390,22 @@ static void mirror_window_4mb(uint8_t *ctx, uint8_t *base_window) {
             break;
         }
         counter += 0x4000UL;
-    } while (counter != 0x400000UL);
+    } while (counter != size);
+}
+
+static void mirror_main_ram_windows(bus_t *bus, uint32_t size) {
+    for (uint32_t base = NDS_MAIN_RAM_BASE; base < NDS_SHARED_WRAM_BASE; base += size)
+        mirror_window_main_ram((uint8_t *)bus, bus->address_window + base, size);
+}
+
+static void mirror_set_main_ram_size(bus_t *bus, uint32_t size) {
+    if (bus_main_ram_mask(bus) == size - 1) return;
+    ensure_libc();
+    bus->region[BUS_MAIN_RAM_REGION].mask = size - 1;
+    bus->region[BUS_MAIN_RAM_REGION + 1].mask = size - 1;
+    bus->region[BUS_ARM9_REGIONS + BUS_MAIN_RAM_REGION].mask = size - 1;
+    bus->region[BUS_ARM9_REGIONS + BUS_MAIN_RAM_REGION + 1].mask = size - 1;
+    mirror_main_ram_windows(bus, size);
 }
 
 int32_t mirror_memory_subsystem_create(uint8_t *param_1, uint8_t *param_2) {
@@ -435,7 +450,7 @@ int32_t mirror_memory_subsystem_create(uint8_t *param_1, uint8_t *param_2) {
     char name_buf[256];
 
     p_sprintf(name_buf, (long)(uintptr_t)pcpu, NAME_REGION_A);
-    int32_t  fd_a  = p_shm_create(name_buf, 0x414000UL
+    int32_t  fd_a  = p_shm_create(name_buf, BUS_SHARED_BYTES
 );
     void    *ptr_a = p_mmap(NULL, 0x4000000UL, 3, 1, fd_a, 0);
     if (ptr_a == (void *)-1) {
@@ -476,13 +491,7 @@ int32_t mirror_memory_subsystem_create(uint8_t *param_1, uint8_t *param_2) {
         } while (off < 0x4000000UL);
     }
 
-    {
-        uint8_t *base_ra2 = bus->address_window;
-        mirror_window_4mb(ctx, base_ra2 + NDS_MAIN_RAM_BASE);
-        mirror_window_4mb(ctx, base_ra2 + NDS_MAIN_RAM_BASE + NDS_MAIN_RAM_SIZE);
-        mirror_window_4mb(ctx, base_ra2 + NDS_MAIN_RAM_BASE + 2 * NDS_MAIN_RAM_SIZE);
-        mirror_window_4mb(ctx, base_ra2 + NDS_MAIN_RAM_BASE + 3 * NDS_MAIN_RAM_SIZE);
-    }
+    mirror_main_ram_windows(bus, NDS_MAIN_RAM_SIZE);
 
     p_sprintf(name_buf, 0x4000L
 , NAME_REGION_B);
@@ -614,8 +623,8 @@ int32_t mirror_memory_subsystem_destroy(uint8_t *param_1) {
 #define OFF_STRUCT_C1     0xfd458UL
 #define OFF_COPY_SRC     0x3fe00UL
 #define COPY_SIZE         0x70UL
-#define OFF_COPY_DST_REL 0x3ffc80UL
-#define OFF_FLAG_DST_REL  0x3ffc40UL
+#define OFF_COPY_DST_REL 0x027ffc80u
+#define OFF_FLAG_DST_REL  0x027ffc40u
 #define DEST_21BE0  0x21be0UL
 #define DEST_29944  0x29944UL
 #define DEST_2A448  0x2a448UL
@@ -715,6 +724,9 @@ void mem_console_reset(uint8_t *param_1) {
     bus_t *bus = (bus_t *)param_1;
     ensure_libc_14();
 
+    mirror_set_main_ram_size(bus, ((nds_t *)bus->machine)->config.debug_ram != 0
+                                      ? NDS_MAIN_RAM_DEBUG_SIZE : NDS_MAIN_RAM_SIZE);
+
     clear((uint8_t *)&bus->io_mirror[0], sizeof bus->io_mirror[0]);
     clear((uint8_t *)&bus->io_mirror[1], sizeof bus->io_mirror[1]);
     {
@@ -732,7 +744,7 @@ void mem_console_reset(uint8_t *param_1) {
         bus->io_mirror[0].cart.auxspidata = hff;
         bus->io_mirror[0].powcnt1 = h1;
 
-        clear(bus->main_ram, 0x400000);
+        clear(bus->main_ram, NDS_MAIN_RAM_DEBUG_SIZE);
         clear(bus->itcm, 0x8000);
         clear(bus->shared_wram, 0x8000);
         clear(bus->dtcm, 0x4000);
@@ -823,11 +835,11 @@ void mem_console_reset(uint8_t *param_1) {
             }
 
             p0 = bus->main_ram;
-            memcpy(p0 + OFF_COPY_DST_REL,
+            memcpy(p0 + (OFF_COPY_DST_REL & bus_main_ram_mask(bus)),
                    bus->firmware_image + OFF_COPY_SRC, COPY_SIZE);
 
             p0 = bus->main_ram;
-            memcpy(p0 + OFF_FLAG_DST_REL, &byte1, 1);
+            memcpy(p0 + (OFF_FLAG_DST_REL & bus_main_ram_mask(bus)), &byte1, 1);
 
             refresh = bus->itcm_size;
             if (refresh != 0) {

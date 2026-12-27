@@ -440,13 +440,14 @@ uint64_t cart_boot_from_header(cart_t *ctx) {
                             pram, a7_ram, (unsigned char *)(rom + a7_off), a7_size);
 
         uint8_t *ram = (uint8_t *)rd64(pram);
-        wr16(ram + NDS_MAIN_RAM_CHIP_ID + 8, rd16(h + 0x15e));
-        memcpy(ram + NDS_MAIN_RAM_HEADER, h, 0x170);
+        uint32_t ram_mask = bus_main_ram_mask(&((nds_t *)mod)->bus);
+        wr16(ram + (NDS_MAIN_RAM_CHIP_ID & ram_mask) + 8, rd16(h + 0x15e));
+        memcpy(ram + (NDS_MAIN_RAM_HEADER & ram_mask), h, 0x170);
         ((nds_t *)mod)->arm9.pc = a9_ent;
         ((nds_t *)mod)->arm7.pc = a7_ent;
         ctx->secure_area_pending = 0;
         if (a9_off == 0x4000u && (a9_ram & 0xff000000u) == 0x2000000u) {
-            const uint8_t *q = ram + (a9_ram & 0x3fffffu);
+            const uint8_t *q = ram + (a9_ram & ram_mask);
             if (rd32(q) != EMPTY || rd32(q + 4) != EMPTY) {
                 uint32_t b = ctx->game_code;
                 uint32_t p = rd32(ctx->secure_area);
@@ -529,10 +530,12 @@ follows:
         v |= 0xc2u;
         ctx->chip_id = v;
         if (marks->boot_from_firmware == 0) {
-            wr32((uint8_t *)rd64(pram) + NDS_MAIN_RAM_CHIP_ID, v);
-            wr32((uint8_t *)rd64(pram) + NDS_MAIN_RAM_CHIP_ID + 4, ctx->chip_id);
-            wr32((uint8_t *)rd64(pram) + NDS_MAIN_RAM_CHIP_ID_MIRROR, ctx->chip_id);
-            wr16((uint8_t *)rd64(pram) + NDS_MAIN_RAM_CHIP_ID + 8, rd16(h + 0x1fe));
+            uint8_t *ram = (uint8_t *)rd64(pram);
+            uint32_t ram_mask = bus_main_ram_mask(&((nds_t *)mod)->bus);
+            wr32(ram + (NDS_MAIN_RAM_CHIP_ID & ram_mask), v);
+            wr32(ram + (NDS_MAIN_RAM_CHIP_ID & ram_mask) + 4, ctx->chip_id);
+            wr32(ram + (NDS_MAIN_RAM_CHIP_ID_MIRROR & ram_mask), ctx->chip_id);
+            wr16(ram + (NDS_MAIN_RAM_CHIP_ID & ram_mask) + 8, rd16(h + 0x1fe));
             wr16(&((nds_t *)mod)->bus.io_mirror[1].postflg, 1);
             wr16(&((nds_t *)mod)->bus.io_mirror[0].postflg, 1);
             cart_header_logo_copy(pram, rom);

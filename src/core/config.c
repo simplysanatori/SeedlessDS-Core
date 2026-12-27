@@ -71,6 +71,7 @@ void config_unpack_word(unsigned char *obj) {
     *(uint32_t *)(obj + 1216) = 3;
     *(uint32_t *)(obj + 1196) = BIT(47);
     *(uint32_t *)(obj + 1152) = BIT(48);
+    ((nds_config_t *)obj)->debug_ram = BIT(52);
 
     nds_config_t *d = &FRONTEND->machine->config;
     d->run_limit_enabled = 0;

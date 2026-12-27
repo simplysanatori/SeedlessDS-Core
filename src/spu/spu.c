@@ -221,7 +221,7 @@ void spu_slot_activate(spu_t *spu, uint32_t slot, uint32_t state) {
     unsigned char *data = spu->bus->main_ram;
     uint32_t off = (slot == 0) ? desc->sndcap0dad : desc->sndcap1dad;
     uint32_t len = (slot == 0) ? desc->sndcap0len : desc->sndcap1len;
-    cap->buffer = data + (uint64_t)(off & 0x3fffff);
+    cap->buffer = data + (uint64_t)(off & bus_main_ram_mask(spu->bus));
     cap->position = 0;
     cap->length = len << 1;
 }

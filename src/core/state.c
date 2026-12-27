@@ -73,7 +73,7 @@ static uint32_t state_expected_sections(uint32_t flags, uint32_t *ids) {
     return n;
 }
 
-static int state_sections_valid(const uint8_t *load, size_t len, uint32_t flags) {
+static int state_sections_valid(const uint8_t *load, size_t len, uint32_t flags, uint32_t main_ram_size) {
     uint32_t ids[STATE_SECTION_COUNT_MAX];
     uint32_t count = state_expected_sections(flags, ids);
     const uint8_t *p = load, *end = load + len;
@@ -83,6 +83,8 @@ static int state_sections_valid(const uint8_t *load, size_t len, uint32_t flags)
         memcpy(&hdr, p, sizeof hdr);
         p += sizeof hdr;
         if (hdr.id != ids[i] || (size_t)(end - p) < hdr.size) return 0;
+        if (hdr.id == STATE_SECTION_MEMORY &&
+            (hdr.size > NDS_MAIN_RAM_DEBUG_SIZE) != (main_ram_size == NDS_MAIN_RAM_DEBUG_SIZE)) return 0;
         if ((uint32_t)crc32(0, p, hdr.size) != hdr.crc) return 0;
         p += hdr.size;
     }
@@ -334,12 +336,13 @@ void state_read_memory_blocks(bus_t *bus, uint8_t *stream, uint32_t mode)
 
     dest = bus->main_ram;
     origin = SS(stream)->cursor;
-    memcpy(dest, origin, NDS_MAIN_RAM_SIZE);
+    uint32_t main_ram_size = bus_main_ram_mask(bus) + 1;
+    memcpy(dest, origin, main_ram_size);
 
     origin = SS(stream)->cursor;
-    SS(stream)->cursor = origin + NDS_MAIN_RAM_SIZE;
+    SS(stream)->cursor = origin + main_ram_size;
     dest = bus->itcm;
-    memcpy(dest, origin + NDS_MAIN_RAM_SIZE, NDS_ITCM_SIZE);
+    memcpy(dest, origin + main_ram_size, NDS_ITCM_SIZE);
 
     origin = SS(stream)->cursor;
     SS(stream)->cursor = origin + NDS_ITCM_SIZE;
@@ -512,9 +515,10 @@ void *state_write_memory_blocks(unsigned char *ctx, unsigned char *output,
         copy = (fn_memcpy)sym_libc_memcpy;
 
     dst = stream->cursor;
-    copy(dst, ((bus_t *)ctx)->main_ram, NDS_MAIN_RAM_SIZE);
+    uint32_t main_ram_size = bus_main_ram_mask((bus_t *)ctx) + 1;
+    copy(dst, ((bus_t *)ctx)->main_ram, main_ram_size);
 
-    dst = stream->cursor + NDS_MAIN_RAM_SIZE;
+    dst = stream->cursor + main_ram_size;
     stream->cursor = dst;
     copy(dst, ((bus_t *)ctx)->itcm, NDS_ITCM_SIZE);
 
@@ -1670,14 +1674,14 @@ void *state_read_spu_block(spu_t *spu, uint8_t *entry, uint32_t mode) {
         spu->capture[0].control = (uint8_t)flag;
         if (flag < 0) {
             uint8_t *base = spu->bus->main_ram;
-            spu->capture[0].buffer = base + (ctx->sndcap0dad & 0x3fffffu);
+            spu->capture[0].buffer = base + (ctx->sndcap0dad & bus_main_ram_mask(spu->bus));
             spu->capture[0].position = 0;
             spu->capture[0].length = (uint32_t)ctx->sndcap0len << 1;
             flag = (int8_t)ctx->sndcap1cnt;
             spu->capture[1].control = (uint8_t)flag;
             if (flag < 0) {
                 base = spu->bus->main_ram;
-                spu->capture[1].buffer = base + (ctx->sndcap1dad & 0x3fffffu);
+                spu->capture[1].buffer = base + (ctx->sndcap1dad & bus_main_ram_mask(spu->bus));
                 spu->capture[1].position = 0;
                 spu->capture[1].length = (uint32_t)ctx->sndcap1len << 1;
             }
@@ -2142,7 +2146,7 @@ void *state_write_finish(void *arg) {
         fn_malloc_26 reserve = (fn_malloc_26)sym_libc_malloc;
         fn_compress compress = (fn_compress)sym_libc_compress;
 
-        unsigned long compressed_size = bound(0x680000ul);
+        unsigned long compressed_size = bound(STATE_MAX_BYTES);
         const uint8_t *end = rd_ptr_u8(state + 0x828);
         const uint8_t *start = rd_ptr_u8(state + 0x820);
         uint64_t origin_size = (end - start) - 0x40u;
@@ -2211,7 +2215,7 @@ int state_load_file(unsigned char *machine, const char *path,
     void *(*c_memcpy)(void *, const void *, unsigned long) =
         (void *(*)(void *, const void *, unsigned long))sym_libc_memcpy;
 
-    unsigned char *buffer = (unsigned char *)c_malloc(0x680000);
+    unsigned char *buffer = (unsigned char *)c_malloc(STATE_MAX_BYTES);
     spu_t *spu = &((nds_t *)machine)->spu;
     while (state_write_work.pending != 0)
         nds_platform_default()->threads.sleep_us(1);
@@ -2285,7 +2289,7 @@ int state_load_file(unsigned char *machine, const char *path,
         len_load = len;
     } else {
 
-        uint64_t dest = (only_look == 0) ? 0x680000 : 2 * NDS_SCREEN_BYTES + sizeof(state_section_header_t);
+        uint64_t dest = (only_look == 0) ? STATE_MAX_BYTES : 2 * NDS_SCREEN_BYTES + sizeof(state_section_header_t);
         uint32_t compr;
         if (c_fread(&compr, 4, 1, fp) == 0) goto fail;
         unsigned char *tmp = (unsigned char *)c_malloc(compr);
@@ -2322,7 +2326,7 @@ int state_load_file(unsigned char *machine, const char *path,
         return 0;
     }
 
-    if (!state_sections_valid(cursor, len_load, flag)) goto fail;
+    if (!state_sections_valid(cursor, len_load, flag, bus_main_ram_mask(&((nds_t *)machine)->bus) + 1)) goto fail;
     SS(reader)->cursor = cursor;
     if (flag & STATE_FLAG_SCREENS) {
         uint8_t *section = state_section_enter(reader);
@@ -2425,7 +2429,7 @@ int32_t state_save_file(uint8_t *machine, const char *path,
         create_thread = (fn_pthread_create)platform_thread_create;
     }
 
-    uint8_t *block = (uint8_t *)reserve(0x680000);
+    uint8_t *block = (uint8_t *)reserve(STATE_MAX_BYTES);
     char tmp[0x480];
     str_vsprintf_caller_limit_4(tmp, sizeof tmp,
                                "%s%c%s", path, 0x2f,

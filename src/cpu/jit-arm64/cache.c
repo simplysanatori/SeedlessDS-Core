@@ -1304,10 +1304,10 @@ int32_t jit_cache_flush(uint8_t *ctx, uint32_t arg) {
         sweep_groups(other);
     }
 
-    for (uint32_t k = 0; k < 0x40; k++) {
-        uint32_t m = ((bus_t *)mem)->main_ram_page_bits[k];
-        ((bus_t *)mem)->main_ram_page_bits[k] = 0;
-        if (m) clear_rows(m, ((bus_t *)mem)->main_ram_code_bits + (size_t)k * 0x1000);
+    for (uint32_t k = 0; k <= bus_main_ram_mask((bus_t *)mem) >> 16; k++) {
+        uint32_t m = bus_main_ram_page_bits[k];
+        bus_main_ram_page_bits[k] = 0;
+        if (m) clear_rows(m, bus_main_ram_code_bits + (size_t)k * 0x1000);
     }
     {
         uint32_t m = ((bus_t *)mem)->itcm_page_bits;

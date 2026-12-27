@@ -62,6 +62,7 @@ typedef struct state_stream {
     uint8_t *cursor;
 } state_stream_t;
 
+#define STATE_MAX_BYTES 0xa80000ul
 #define NDS_ITCM_SIZE 0x8000u
 #define NDS_SHARED_WRAM_SIZE 0x8000u
 #define NDS_DTCM_SIZE 0x4000u

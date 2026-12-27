@@ -670,7 +670,7 @@ void pagetable_dtcm_remap(bus_t *bus, uint32_t base, uint32_t len) {
                     unsigned char *mirror = bus->address_window;
                     uint64_t cap = ((uint64_t)amount << 14) - 0x4000;
                     unsigned char *start = mirror + base_old;
-                    uint32_t masked = base_old & 0x3fffff;
+                    uint32_t masked = base_old & bus_main_ram_mask(bus);
                     uint64_t d = 0;
                     for (;;) {
                         unsigned char *pg = start + (uint32_t)d;
@@ -840,7 +840,7 @@ void pagetable_itcm_resize(bus_t *bus, uint32_t updated_size) {
 
     {
         uint32_t remaining = updated_size;
-        uint32_t offmap   = 0x408000;
+        uint32_t offmap   = BUS_SHARED_ITCM + 0x8000;
         uint64_t basedir  = 0;
         uint32_t shift = 0xffff8000u;
 
@@ -891,9 +891,9 @@ void pagetable_itcm_resize(bus_t *bus, uint32_t updated_size) {
                     unsigned char *base = bus->address_window;
                     uint64_t left = (uint64_t)(len >> 14) - 1;
                     unsigned char *start = base + basedir;
-                    uint32_t off2 = 0x400000;
+                    uint32_t off2 = BUS_SHARED_ITCM;
                     for (;;) {
-                        unsigned char *pg = start + (uint32_t)(off2 - 0x400000);
+                        unsigned char *pg = start + (uint32_t)(off2 - BUS_SHARED_ITCM);
                         unmap(pg, 0x4000);
                         int fd = bus->shared_region_fd;
                         void *r = map(pg, 0x4000, 3, 1, fd, (long)off2);

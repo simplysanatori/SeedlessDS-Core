@@ -9,8 +9,6 @@
 #include "present_hook.h"
 
 #define MAIN_RAM_BASE 0x02000000u
-#define MAIN_RAM_MASK 0x003fffffu
-#define MAIN_RAM_BYTES 0x00400000u
 
 int32_t nds_fx_load(nds_t *nds, const char *recipe_path, uint32_t vbo_vertex_offset,
                     uint32_t vbo_texcoord_offset)
@@ -82,13 +80,14 @@ size_t nds_memory_read(nds_t *nds, uint32_t address, void *buffer, size_t size)
 
     if (ram == NULL)
         return 0;
+    uint32_t mask = bus_main_ram_mask(&(nds != NULL ? nds : &nds_machine)->bus);
 
     while (done < size) {
         uint32_t at = address + (uint32_t)done;
 
-        if ((at & ~MAIN_RAM_MASK) != MAIN_RAM_BASE)
+        if ((at & ~mask) != MAIN_RAM_BASE)
             break;
-        out[done] = ram[at & MAIN_RAM_MASK];
+        out[done] = ram[at & mask];
         done++;
     }
     return done;

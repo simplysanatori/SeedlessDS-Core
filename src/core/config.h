@@ -54,7 +54,8 @@ typedef struct nds_config {
     uint32_t run_limit_enabled;
     uint64_t run_limit_ms;
     uint32_t rtc_system_time;
-    uint8_t unmapped_8[NDS_CONFIG_SIZE - 1236];
+    uint32_t debug_ram;
+    uint8_t unmapped_8[NDS_CONFIG_SIZE - 1240];
 } nds_config_t;
 
 typedef struct nds_benchmark {

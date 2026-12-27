@@ -93,13 +93,13 @@ typedef struct bus {
     uint8_t blank_page[0x20000];
     uint8_t scratch_page[0x20000];
     uint8_t discard_page[0x4000];
-    uint32_t main_ram_page_bits[0x40];
+    uint8_t unmapped_13[0x100];
     uint8_t *slot2_page_bits;
     uint32_t itcm_page_bits;
     uint32_t shared_wram_page_bits;
     uint32_t arm7_wram_page_bits;
     uint32_t vram_page_bits[BUS_VRAM_BITMAP_WORDS];
-    uint8_t main_ram_code_bits[0x40000];
+    uint8_t unmapped_14[0x40000];
     uint8_t *slot2_code_bits;
     uint32_t itcm_code_bits[0x200];
     uint8_t shared_wram_code_bits[0x800];
@@ -139,6 +139,13 @@ typedef struct bus {
     uint8_t unmapped_6[0xfd518 - 0xfd514];
     cp15_t cp15;
 } bus_t;
+
+extern uint32_t bus_main_ram_page_bits[BUS_REGION_PAGE_BITS / sizeof(uint32_t)];
+extern uint8_t bus_main_ram_code_bits[BUS_REGION_CODE_BITS];
+
+static inline uint32_t bus_main_ram_mask(const bus_t *bus) {
+    return bus->region[BUS_MAIN_RAM_REGION].mask;
+}
 
 #define BUS_SLOT2_PAGE_BITS_OFF offsetof(bus_t, slot2_page_bits)
 #define BUS_SLOT2_CODE_BITS_OFF offsetof(bus_t, slot2_code_bits)
